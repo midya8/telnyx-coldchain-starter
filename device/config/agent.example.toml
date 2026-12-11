@@ -1,0 +1,35 @@
+# coldchain agent config. coldchain-provision writes a filled-in copy for each device;
+# this file documents every setting. Installed at /etc/coldchain/agent.toml.
+
+[device]
+device_id = "cc-fridge-01"                # ^[a-z0-9][a-z0-9-]{2,62}$, as registered
+kid = "1.1"                               # key id issued at registration / rotation
+key_file = "/etc/coldchain/device.key"    # 64 hex chars, mode 0600. Or set COLDCHAIN_DEVICE_KEY.
+
+[server]
+url = "https://coldchain-ingest-XXXXXXXX-X.telnyxcompute.com"
+# keepalive: reuse one TLS connection (cheapest per report while the carrier NAT keeps it open)
+# resume:    new connection per report with TLS session resumption (no certificate chain)
+# fresh:     new connection and full handshake per report (most bytes; simplest)
+mode = "keepalive"
+timeout_s = 20
+# Pin traffic to the cellular interface (Linux SO_BINDTODEVICE; the systemd unit grants
+# CAP_NET_RAW for it). Telemetry then cannot leave over Wi-Fi or Ethernet even if they are up.
+bind_interface = "wwan0"
+# cafile = "/etc/ssl/certs/ca-certificates.crt"   # only if the system store is not used
+
+[sampling]
+interval_s = 30      # changed remotely by a set_interval command; the latest value is persisted
+batch_max = 50       # readings per POST when draining a backlog
+
+[sensor]
+type = "ds18b20"     # ds18b20 (1-Wire probe on GPIO4) | mock (tests only)
+# device_glob = "/sys/bus/w1/devices/28-*"
+
+[modem]
+type = "mmcli"       # mmcli (ModemManager owns the modem) | at (raw AT port) | none
+# port = "/dev/ttyUSB2"   # for type = "at"; SIM7600: ttyUSB2 is the AT port
+
+[storage]
+path = "/var/lib/coldchain/outbox.sqlite3"
+max_rows = 20000     # ~7 days at 30 s; oldest readings are dropped beyond this (counted)

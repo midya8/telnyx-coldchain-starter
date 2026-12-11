@@ -1,0 +1,28 @@
+[Unit]
+Description=coldchain telemetry agent (probe -> outbox -> Telnyx Edge over cellular)
+After=network-online.target ModemManager.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+User=coldchain
+Group=coldchain
+ExecStart=/opt/coldchain/venv/bin/coldchain-agent --config /etc/coldchain/agent.toml
+Restart=always
+RestartSec=10
+# The agent pings the watchdog every loop; a hung agent is killed and restarted.
+WatchdogSec=180
+# SO_BINDTODEVICE (bind_interface) needs CAP_NET_RAW; nothing else is granted.
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=true
+StateDirectory=coldchain
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/coldchain
+PrivateTmp=true
+# Read the modem through ModemManager (mmcli) or the AT serial port.
+SupplementaryGroups=dialout
+
+[Install]
+WantedBy=multi-user.target

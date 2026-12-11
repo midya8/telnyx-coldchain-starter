@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TELNYX_EDGE_VERSION: v0.7.3
+  TELNYX_NO_UPDATE_CHECK: "1"
+
+jobs:
+  edge:
+    name: edge (typecheck, unit + end-to-end tests, manifest types)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: edge
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: edge/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: telnyx-env.d.ts matches telnyx.toml
+        run: |
+          ../scripts/install-telnyx-edge.sh "$RUNNER_TEMP/bin"
+          "$RUNNER_TEMP/bin/telnyx-edge" types
+          git diff --exit-code telnyx-env.d.ts
+
+  device:
+    name: device (lint, unit tests incl. TLS byte counting, schema + signing vectors)
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: device
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+      - run: uv sync --extra dev --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+
+  integration:
+    name: full stack (telnyx-edge dev + every simulator scenario)
+    runs-on: ubuntu-24.04
+    needs: [edge, device]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.11"
+      - run: scripts/install-telnyx-edge.sh "$HOME/.local/bin"
+      - run: cd edge && npm ci
+      - name: Boot function + actors locally (pulls the runtime images)
+        run: PATH="$HOME/.local/bin:$PATH" scripts/dev-up.sh
+      - name: Simulator, all scenarios, with checks
+        working-directory: device
+        run: |
+          uv sync --frozen
+          uv run coldchain-sim --scenario all --check --offline-after 15 --duration 40 --interval 2
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose -f edge/.telnyx/dev/compose.yaml -f edge/dev/compose.override.yaml logs --tail 200

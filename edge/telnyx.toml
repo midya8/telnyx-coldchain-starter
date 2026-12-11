@@ -1,0 +1,68 @@
+# Telnyx Edge Compute manifest (umbrella form: function + Stateful Actors).
+# Docs: https://developers.telnyx.com/docs/edge-compute/reference/configuration-file
+#
+# Resources referenced here are created by scripts/setup-telnyx.sh:
+#   - the KV namespace (its id is written into [storage.kv.REGISTRY] below)
+#   - the secrets COLDCHAIN_DEVICE_MASTER_KEY_V1, COLDCHAIN_ADMIN_TOKEN, COLDCHAIN_READ_TOKEN
+# No secret values ever live in this file.
+
+name = "coldchain-ingest"
+main = "src/index.ts"
+compatibility_date = "2026-05-01"
+
+# One Device actor instance per device_id: owns that device's live state,
+# dedupe window, alert state machine and offline watchdog alarm.
+[[actors]]
+binding = "DEVICE"
+type = "Device"
+
+# KV: device registry (device_id -> sim_card_id + accepted key ids),
+# alert thresholds / feature flags (changed without a redeploy),
+# and a short-TTL cache of SIM status from the Wireless API.
+[storage.kv.REGISTRY]
+id = "9b16a312-eee9-4469-8b8e-797228d04640"
+
+# Pre-authenticated Telnyx API client (env.TELNYX), used for SIM status
+# (Wireless API) so device health and connectivity health are checked separately.
+[telnyx]
+binding = "TELNYX"
+
+[[secrets]]
+binding = "DEVICE_MASTER_KEY_V1"
+name = "COLDCHAIN_DEVICE_MASTER_KEY_V1"
+
+[[secrets]]
+binding = "ADMIN_TOKEN"
+name = "COLDCHAIN_ADMIN_TOKEN"
+
+[[secrets]]
+binding = "READ_TOKEN"
+name = "COLDCHAIN_READ_TOKEN"
+
+# Per-device request budget: a device stuck in a retry loop cannot starve the rest.
+# 120/min is ~20x the default reporting rate and still allows a backlog flush.
+[[ratelimits]]
+name = "DEVICE_LIMIT"
+limit = 120
+period = 60
+
+[env_vars]
+LOG_LEVEL = "info"
+# Master key version used for newly issued device keys (kid = "<version>.<n>").
+MASTER_KEY_VERSION = "1"
+# Accept signed requests whose X-Timestamp is within this many seconds of server time.
+AUTH_WINDOW_S = "300"
+# Fallback alert config if config/alerts is missing from KV.
+DEFAULT_TEMP_HIGH_C = "8"
+DEFAULT_TEMP_LOW_C = "2"
+DEFAULT_OFFLINE_AFTER_S = "75"
+# How long a SIM status snapshot from the Wireless API is cached in KV.
+SIM_CACHE_TTL_S = "60"
+# telnyx: real Wireless API via env.TELNYX; mock: SIM state read from KV dev/sim/<id> (tests, simulator).
+SIM_PROVIDER = "telnyx"
+# How long registry/config reads are cached in each function container.
+KV_CACHE_TTL_S = "15"
+
+[edge_compute]
+func_id = "791b84bf-5755-4d44-be7b-3125fef8da0a"
+func_name = "coldchain-ingest"

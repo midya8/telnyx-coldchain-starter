@@ -1,0 +1,14 @@
+# Local-only additions to the stack `telnyx-edge dev` generates (.telnyx/dev/compose.yaml).
+# `telnyx-edge dev` does not emulate secrets, KV or the Telnyx API binding, so for local
+# runs we inject throwaway credentials and switch SIM status to the mock provider.
+# This file is never read by `telnyx-edge ship`; production values live in Telnyx secrets.
+#
+# Used by scripts/dev-up.sh. Everything below is public and DEV ONLY.
+services:
+  function-runtime:
+    environment:
+      COLDCHAIN_DEVICE_MASTER_KEY_V1: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+      COLDCHAIN_ADMIN_TOKEN: "dev-admin-token"
+      COLDCHAIN_READ_TOKEN: "dev-read-token"
+      SIM_PROVIDER: "mock"
+      KV_CACHE_TTL_S: "1"

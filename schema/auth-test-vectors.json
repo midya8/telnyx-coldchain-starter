@@ -1,0 +1,41 @@
+{
+  "description": "HMAC request-signing vectors. Both edge/test/auth.test.ts and device/tests/test_protocol.py must reproduce every field. Keys here are test-only.",
+  "cases": [
+    {
+      "name": "basic",
+      "master_key_hex": "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff",
+      "device_id": "cc-fridge-01",
+      "kid": "1.1",
+      "timestamp": "1764700000123",
+      "body": "{\"v\":1,\"device_id\":\"cc-fridge-01\",\"seq_epoch\":3735928559,\"sent_at\":1764700000100,\"readings\":[{\"seq\":42,\"ts\":1764700000000,\"temp_c\":4.25,\"rsrp_dbm\":-97}]}",
+      "device_key_hex": "eaa19f6ba3aec0cac01c1c40c4801f233e781cff53b3d44ba5767afb5336a0bf",
+      "body_sha256": "f0054108ad7984d4248961577c68bf3c9aa879a5fef4dece95b5f2c744934d64",
+      "canonical": "CC1\ncc-fridge-01\n1.1\n1764700000123\nf0054108ad7984d4248961577c68bf3c9aa879a5fef4dece95b5f2c744934d64",
+      "signature": "b3ebb8bac4b11dd9ba8b9e0fb967d16cf7b043913434dec01d0f8fdf703ad009"
+    },
+    {
+      "name": "rotated key, empty-ish body",
+      "master_key_hex": "ffeeddccbbaa99887766554433221100ffeeddccbbaa99887766554433221100",
+      "device_id": "sim-0007",
+      "kid": "1.2",
+      "timestamp": "1764700099999",
+      "body": "{}",
+      "device_key_hex": "cd815b8a36e986d87910301cd28e628b00498ac8199f4c9bcf37b677752b02c2",
+      "body_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "canonical": "CC1\nsim-0007\n1.2\n1764700099999\n44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+      "signature": "ae9cad9c5b93157949c7d5a1998fe47dd1ac5880ac96d1e5740a1330107498d3"
+    },
+    {
+      "name": "unicode label in body",
+      "master_key_hex": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "device_id": "canary-01",
+      "kid": "2.1",
+      "timestamp": "1800000000000",
+      "body": "{\"note\":\"température ✓\"}",
+      "device_key_hex": "b41ab25fb0cb10dce31a3bdfba9eb4e717856cb48bb2033764f86230098cf046",
+      "body_sha256": "0c9d60ea36731f7072f76fac45b35b998d3a204ecc03290550de6deedcfbb7f1",
+      "canonical": "CC1\ncanary-01\n2.1\n1800000000000\n0c9d60ea36731f7072f76fac45b35b998d3a204ecc03290550de6deedcfbb7f1",
+      "signature": "8b083f3d2a8ed23fe9c639bac86649babe6a81f59aea291fb2409dc17e8a8283"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+# Benchmark plan: what does one reading cost on a Telnyx SIM, and how much do the
+# connection strategy and batching change it? See BENCHMARK.md for the method.
+#
+# Run on the device with the agent stopped:
+#   sudo systemctl stop coldchain-agent
+#   coldchain-bench --plan bench/config/bytes-per-reading.toml --agent-config /etc/coldchain/agent.toml
+# and, on a laptop, for the same period:
+#   bws run -- coldchain-bench-observe --sim-card-id <uuid> --out bench/out/<run id>/sim_usage.csv
+#
+# Same interval and the same real readings in every phase: only the connection mode and
+# batch size change. 30 min per phase at 10 s = 180 readings per phase.
+
+[run]
+name = "bytes-per-reading"
+iface = "wwan0"          # cellular interface whose kernel counters are recorded
+settle_s = 900           # silent gap after each phase, so billed usage can be attributed to it
+out_dir = "bench/out"
+
+[[phase]]
+name = "fresh-tls"       # new TCP + full TLS handshake per reading
+mode = "fresh"
+interval_s = 10
+batch = 1
+duration_s = 1800
+
+[[phase]]
+name = "tls-resumption"  # new TCP per reading, TLS session resumed (no certificate chain)
+mode = "resume"
+interval_s = 10
+batch = 1
+duration_s = 1800
+
+[[phase]]
+name = "keepalive"       # one connection reused for every reading
+mode = "keepalive"
+interval_s = 10
+batch = 1
+duration_s = 1800
+
+[[phase]]
+name = "keepalive-batch6"  # same, but one POST per 6 readings (one per minute)
+mode = "keepalive"
+interval_s = 10
+batch = 6
+duration_s = 1800

@@ -1,0 +1,196 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://coldchain.example/schema/telemetry.v1.schema.json",
+  "title": "Cold-chain telemetry batch, version 1",
+  "description": "One POST to /v1/telemetry. A batch of one or more readings from one device. The envelope must be valid or the whole request is rejected with 400; each reading is then validated on its own, so one bad reading never blocks the rest of the queue.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "v",
+    "device_id",
+    "seq_epoch",
+    "sent_at",
+    "readings"
+  ],
+  "properties": {
+    "v": {
+      "const": 1,
+      "description": "Schema version. Bumped on any breaking change."
+    },
+    "device_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{2,62}$",
+      "description": "Stable device identifier. Must equal the X-Device-Id header."
+    },
+    "seq_epoch": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "Random 32-bit value chosen when the device's sequence store is created. Changes only if that store is wiped (reflash), which tells the server to restart duplicate detection instead of treating every new reading as a replay."
+    },
+    "sent_at": {
+      "type": "integer",
+      "minimum": 1000000000000,
+      "maximum": 9999999999999,
+      "description": "Device clock at transmission, ms since the Unix epoch. With the server receive time it separates device clock skew from time spent queued on the device."
+    },
+    "boot_id": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{8,32}$",
+      "description": "Random per process start. A change means the device rebooted or the agent restarted."
+    },
+    "fw": {
+      "type": "string",
+      "maxLength": 32,
+      "description": "Device agent version."
+    },
+    "queue_depth": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Readings still waiting in the device outbox after this batch, at send time. A large value right after a gap is the backlog from a dead zone."
+    },
+    "cmd_acks": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "string",
+        "maxLength": 64
+      },
+      "description": "IDs of downlink commands the device has applied."
+    },
+    "readings": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "items": {
+        "$ref": "#/$defs/reading"
+      }
+    }
+  },
+  "$defs": {
+    "reading": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "seq",
+        "ts",
+        "rsrp_dbm"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Monotonic per device within one seq_epoch. Assigned when the reading is captured and persisted with it, so retries carry the same seq."
+        },
+        "ts": {
+          "type": "integer",
+          "minimum": 1000000000000,
+          "maximum": 9999999999999,
+          "description": "Device clock at capture, ms since the Unix epoch."
+        },
+        "temp_c": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -60,
+          "maximum": 130,
+          "description": "Probe temperature in degrees Celsius. null means the sensor read failed (probe unplugged or CRC error). Absent means the device has no temperature probe (the iPhone build reports position and motion instead), so no temperature alert or sensor_fault is evaluated for it."
+        },
+        "rsrp_dbm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -160,
+          "maximum": -30,
+          "description": "LTE reference signal received power from the modem, dBm. null when not attached to LTE."
+        },
+        "rsrq_db": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -40,
+          "maximum": 10,
+          "description": "LTE reference signal received quality, dB."
+        },
+        "sinr_db": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -30,
+          "maximum": 50,
+          "description": "Signal to interference plus noise ratio, dB."
+        },
+        "rssi_dbm": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": -130,
+          "maximum": 0,
+          "description": "Received signal strength, dBm."
+        },
+        "rat": {
+          "enum": [
+            "LTE",
+            "LTE-M",
+            "NB-IoT",
+            "GSM",
+            "WCDMA",
+            "NR",
+            "unknown",
+            null
+          ],
+          "description": "Radio access technology the modem was attached with at capture."
+        },
+        "cell_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 32,
+          "description": "Serving cell identifier as reported by the modem."
+        },
+        "lat": {
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90,
+          "description": "Latitude, WGS84 degrees, from the device's own GPS fix at capture. Sent together with lon, only when the fix is fresh."
+        },
+        "lon": {
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180,
+          "description": "Longitude, WGS84 degrees. Sent together with lat."
+        },
+        "pos_acc_m": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100000,
+          "description": "Horizontal accuracy of the fix (radius, metres). Only with lat and lon."
+        },
+        "accel_peak_g": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 50,
+          "description": "Peak acceleration (gravity removed) since the previous reading, in g. At or above the shock threshold the server records a shock event."
+        }
+      },
+      "dependentRequired": {
+        "lat": [
+          "lon"
+        ],
+        "lon": [
+          "lat"
+        ],
+        "pos_acc_m": [
+          "lat"
+        ]
+      }
+    }
+  }
+}

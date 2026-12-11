@@ -1,0 +1,45 @@
+# Benchmark plan for the iPhone: the same question and phases as bytes-per-reading.toml,
+# shortened to fit one sitting with the phone plugged in and Pythonista on screen
+# (about 90 minutes). See BENCHMARK.md, "Running it on an iPhone".
+#
+# coldchain-provision --platform iphone copies this plan into the bundle as bench-plan.json
+# (Pythonista's Python 3.10 has no tomllib). On the phone, run bench_iphone.py. On a laptop,
+# for the same period:
+#   bws run -- coldchain-bench-observe --sim-card-id <uuid> --out bench/out/<name>-sim_usage.csv
+#
+# Leave Wi-Fi on during the run: the agent is bound to pdp_ip0, so only its traffic uses the
+# Telnyx line, and the SIM's billed usage is not polluted by the rest of the phone.
+
+[run]
+name = "bytes-per-reading-iphone"
+iface = "pdp_ip0"        # the iPhone's cellular data interface (getifaddrs counters)
+settle_s = 600           # silent gap after each phase, so billed usage can be attributed to it
+out_dir = "bench-out"    # inside the coldchain-iphone folder on the phone
+
+[[phase]]
+name = "fresh-tls"       # new TCP + full TLS handshake per reading
+mode = "fresh"
+interval_s = 10
+batch = 1
+duration_s = 900
+
+[[phase]]
+name = "tls-resumption"  # new TCP per reading, TLS session resumed (no certificate chain)
+mode = "resume"
+interval_s = 10
+batch = 1
+duration_s = 900
+
+[[phase]]
+name = "keepalive"       # one connection reused for every reading
+mode = "keepalive"
+interval_s = 10
+batch = 1
+duration_s = 900
+
+[[phase]]
+name = "keepalive-batch6"  # same, but one POST per 6 readings (one per minute)
+mode = "keepalive"
+interval_s = 10
+batch = 6
+duration_s = 900
