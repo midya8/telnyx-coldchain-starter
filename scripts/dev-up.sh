@@ -23,6 +23,14 @@ command -v telnyx-edge >/dev/null || { echo "telnyx-edge CLI not found: see READ
 docker info >/dev/null 2>&1 || { echo "Docker is not running" >&2; exit 1; }
 
 TELNYX_NO_UPDATE_CHECK=1 telnyx-edge dev --generate-only
+# Docker Hub sometimes answers a manifest request with HTTP 500 (it failed CI twice in a row
+# on daprio images): retry the pull a few times before giving up.
+for attempt in 1 2 3 4; do
+  "${COMPOSE[@]}" pull --quiet && break
+  [ "$attempt" = 4 ] && { echo "image pull failed 4 times" >&2; exit 1; }
+  echo "image pull failed (attempt $attempt), retrying in $((attempt * 15)) s" >&2
+  sleep $((attempt * 15))
+done
 "${COMPOSE[@]}" up -d --force-recreate --remove-orphans --wait
 
 for _ in $(seq 1 60); do
