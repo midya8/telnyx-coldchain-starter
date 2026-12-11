@@ -23,15 +23,40 @@ command -v telnyx-edge >/dev/null || { echo "telnyx-edge CLI not found: see READ
 docker info >/dev/null 2>&1 || { echo "Docker is not running" >&2; exit 1; }
 
 TELNYX_NO_UPDATE_CHECK=1 telnyx-edge dev --generate-only
-# Docker Hub sometimes answers a manifest request with HTTP 500 (it failed CI twice in a row
-# on daprio images): retry the pull a few times before giving up.
-for attempt in 1 2 3 4; do
-  "${COMPOSE[@]}" pull --quiet && break
-  [ "$attempt" = 4 ] && { echo "image pull failed 4 times" >&2; exit 1; }
-  echo "image pull failed (attempt $attempt), retrying in $((attempt * 15)) s" >&2
-  sleep $((attempt * 15))
+
+# Docker Hub has outages (HTTP 500 on manifest requests failed CI on 2026-12-11), so each
+# image the stack needs is pulled only if missing, retried, and then copied from another
+# registry under its Docker Hub name: Dapr publishes the same images on GHCR, and Google
+# mirrors Docker Hub at mirror.gcr.io.
+mirrors() {
+  case "$1" in
+    ghcr.io/* | *.*/*) ;;                                  # not on Docker Hub: no mirror
+    daprio/*) echo "ghcr.io/dapr/${1#daprio/} mirror.gcr.io/$1" ;;
+    */*) echo "mirror.gcr.io/$1" ;;
+    *) echo "mirror.gcr.io/library/$1" ;;                  # official images, e.g. postgres
+  esac
+}
+pull_image() {
+  local img=$1 src attempt
+  docker image inspect "$img" >/dev/null 2>&1 && return 0
+  for attempt in 1 2 3; do
+    docker pull -q "$img" >/dev/null && return 0
+    echo "pull $img failed (attempt $attempt)" >&2
+    sleep $((attempt * 10))
+  done
+  for src in $(mirrors "$img"); do
+    if docker pull -q "$src" >/dev/null && docker tag "$src" "$img"; then
+      echo "pulled $img from $src" >&2
+      return 0
+    fi
+  done
+  echo "could not pull $img from Docker Hub or a mirror" >&2
+  return 1
+}
+for img in $("${COMPOSE[@]}" config --images | sort -u); do
+  pull_image "$img"
 done
-"${COMPOSE[@]}" up -d --force-recreate --remove-orphans --wait
+"${COMPOSE[@]}" up -d --force-recreate --remove-orphans --wait --pull missing
 
 for _ in $(seq 1 60); do
   if curl -fsS http://127.0.0.1:8787/health/readiness >/dev/null 2>&1; then
